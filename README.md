@@ -28,6 +28,18 @@ forces, cache misses, re-evaluations and reuses, in that order. Discard the
 graph after an evaluation error. The engine is synchronous and has no
 external dependencies.
 
+## Install v0.1.0
+
+This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+
+Install the tagged source in your active Julia environment.
+
+```julia
+import Pkg
+Pkg.add(url="https://github.com/Adapton/adapton-jl.git", rev="v0.1.0")
+using Adapton
+```
+
 ## Crossover plots
 
 For 32,768 values and 16 edits, the DCG took 1.83× as much time as repeated sorting for **full output**
