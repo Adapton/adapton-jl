@@ -1,19 +1,6 @@
 using Adapton
 
-function mergeprefix(a,b,k)
-    out = Vector{Int}(undef,min(length(a)+length(b),k))
-    i = j = 1
-    for h in eachindex(out)
-        if j>length(b) || (i<=length(a) && a[i]<=b[j])
-            out[h] = a[i]
-            i += 1
-        else
-            out[h] = b[j]
-            j += 1
-        end
-    end
-    out
-end
+include("merge.jl")
 
 function build(g,cells,i,l,r,k)
     if l+1 == r

@@ -42,8 +42,8 @@ using Adapton
 
 ## Crossover plots
 
-For 32,768 values and 16 edits, the DCG took 1.83× as much time as repeated sorting for **full output**
-(11.07 vs 6.06 ms). Requesting just the first 256 took 1.17 ms.
+For 32,768 values and 16 edits, the DCG ran 2.00× as fast as repeated sorting for **full output**
+(4.06 vs 8.12 ms). Requesting just the first 256 took 1.59 ms.
 
 Each point includes the initial demand and all subsequent edits and demands.
 The dashed orange line sorts the whole input from scratch each time.
@@ -63,10 +63,10 @@ crossover through edit 16. The last four columns are total milliseconds at edit 
 
 | Values | First 256 | First 10% | All | Sort ms | 256 ms | 10% ms | All ms |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,096 | 4 | 4 | — | 1.98 | 0.48 | 0.82 | 2.52 |
-| 8,192 | 4 | 8 | — | 1.71 | 0.67 | 0.73 | 2.00 |
-| 16,384 | 2 | 8 | — | 3.18 | 0.74 | 1.49 | 5.42 |
-| 32,768 | 4 | 16 | — | 6.06 | 1.17 | 3.49 | 11.07 |
+| 4,096 | 4 | 4 | — | 0.93 | 0.43 | 0.41 | 0.97 |
+| 8,192 | 4 | 4 | 4 | 1.54 | 0.37 | 0.59 | 0.81 |
+| 16,384 | 2 | 2 | 8 | 3.28 | 0.81 | 1.11 | 1.79 |
+| 32,768 | 4 | 2 | 8 | 8.12 | 1.59 | 2.78 | 4.06 |
 
 This [benchmark](bench/) uses a balanced merge tree with 256-value leaves.
 It follows the [Rust crossover plots](https://github.com/Adapton/adapton-rs#crossover-plots)
@@ -92,6 +92,11 @@ recurrence (multiplier 48271). Edit i, starting at zero, writes −i−1 to
 block (11 + 37i) modulo the block count. The 10% demand rounds down.
 [Raw nanoseconds](bench/samples.csv) include runtime and GC noise.
 
+
+[The merge loop](bench/merge.jl) fills a complete output from both ends.
+For a truncated result it writes only the requested prefix, scanning forward.
+Both loops limit each group of iterations by the remaining input lengths.
+This optimization applies to the benchmark. The consensus drivers are unchanged.
 
 Measured on a shared Linux Xeon Platinum 8573C host with Julia 1.10.10.
 Use these results for comparisons within this port. Near ties can change
