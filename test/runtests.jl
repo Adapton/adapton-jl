@@ -57,3 +57,19 @@ end
     c = cell!(g,"c",1)
     @test_throws ArgumentError force!(g,Thunk(c.owner,c.name))
 end
+
+include("../bench/merge.jl")
+
+@testset "benchmark merges preserve cached inputs and prefix demand" begin
+    runs = [Int[], [0], [1, 1], [-4, -1, 0, 0, 7], collect(-20:20),
+            [typemin(Int), typemax(Int)]]
+    for a in runs, b in runs
+        left, right = copy(a), copy(b)
+        expected = sort(vcat(a, b))
+        for k in 0:length(expected)+1
+            @test mergeprefix(a, b, k) == first(expected, k)
+        end
+        @test a == left && b == right
+    end
+    @test_throws ArgumentError mergeprefix([1], [2], -1)
+end
