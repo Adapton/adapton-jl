@@ -183,7 +183,11 @@ function cell!(g,x,v)
 end
 putcell!(g,c::Cell,v) = allocate!(g,name(g,c),v)
 poke!(g,c::Cell,v) = allocate!(g,name(g,c),v;poke=true)
-peekcell(g,c::Cell) = g.nodes[name(g,c)].key
+function peekcell(g,c::Cell)
+    n = g.nodes[name(g,c)]
+    isnothing(n.body) || throw(ArgumentError("expected cell at $(c.name)"))
+    n.key
+end
 readcell(g,c::Cell) = project(identity,g,c,"")
 function project(p,g,c::Cell,label)
     g.clock += 1
@@ -202,7 +206,9 @@ function thunk!(f,g,x,key)
 end
 memo!(f,g,x,key) = force!(g,thunk!(f,g,x,key))
 function force!(g,t::Thunk)
-    v = demand!(g,g.nodes[name(g,t)],nothing)
+    n = g.nodes[name(g,t)]
+    isnothing(n.body) && throw(ArgumentError("expected thunk at $(t.name)"))
+    v = demand!(g,n,nothing)
     g.totals[3] += 1
     v
 end

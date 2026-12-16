@@ -48,3 +48,12 @@ end
         cell!(g,"x",2)
     end
 end
+
+@testset "handle kind is checked before reading" begin
+    g = Engine()
+    t = thunk!(() -> 99,g,"t",42)
+    @test_throws ArgumentError readcell(g,cellat(g,"t"))
+    @test force!(g,t) == 99
+    c = cell!(g,"c",1)
+    @test_throws ArgumentError force!(g,Thunk(c.owner,c.name))
+end
