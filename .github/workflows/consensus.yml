@@ -1,0 +1,29 @@
+name: Julia
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  consensus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: self
+          persist-credentials: false
+      - id: standard
+        run: echo "ref=$(head -1 self/consensus-ref)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Adapton/adapton-consensus
+          ref: ${{ steps.standard.outputs.ref }}
+          path: consensus
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - working-directory: self
+        shell: bash
+        run: |
+          julia --project -e 'using Pkg; Pkg.test()'
+          julia --project=test/json -e 'using Pkg; Pkg.instantiate()'
+          python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
