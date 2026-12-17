@@ -63,10 +63,10 @@ crossover through edit 16. The last four columns are total milliseconds at edit 
 
 | Values | First 256 | First 10% | All | Sort ms | 256 ms | 10% ms | All ms |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4,096 | 4 | 4 | — | 0.93 | 0.43 | 0.41 | 0.97 |
-| 8,192 | 4 | 4 | 4 | 1.54 | 0.37 | 0.59 | 0.81 |
-| 16,384 | 2 | 2 | 8 | 3.28 | 0.81 | 1.11 | 1.79 |
-| 32,768 | 4 | 2 | 8 | 8.12 | 1.59 | 2.78 | 4.06 |
+| 4,096 | 2 | 8 | 16 | 2.20 | 0.59 | 0.72 | 2.13 |
+| 8,192 | 4 | 4 | 16 | 2.34 | 0.68 | 0.94 | 2.05 |
+| 16,384 | 4 | 4 | — | 4.82 | 1.31 | 1.50 | 6.15 |
+| 32,768 | 2 | 4 | 8 | 11.47 | 2.09 | 3.68 | 7.31 |
 
 This [benchmark](bench/) uses a balanced merge tree with 256-value leaves.
 It follows the [Rust crossover plots](https://github.com/Adapton/adapton-rs#crossover-plots)
@@ -93,10 +93,9 @@ block (11 + 37i) modulo the block count. The 10% demand rounds down.
 [Raw nanoseconds](bench/samples.csv) include runtime and GC noise.
 
 
-[The merge loop](bench/merge.jl) fills a complete output from both ends.
-For a truncated result it writes only the requested prefix, scanning forward.
-Both loops limit each group of iterations by the remaining input lengths.
-This optimization applies to the benchmark. The consensus drivers are unchanged.
+[The merge loop](bench/merge.jl) reads both runs from the front for every
+demand, including All. Only the output limit changes. The consensus
+drivers are unchanged.
 
 Measured on a shared Linux Xeon Platinum 8573C host with Julia 1.10.10.
 Use these results for comparisons within this port. Near ties can change
