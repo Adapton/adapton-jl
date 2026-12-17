@@ -30,7 +30,7 @@ external dependencies.
 
 ## Install v0.1.0
 
-This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+The original release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
 
 Install the tagged source in your active Julia environment.
 
@@ -109,10 +109,15 @@ python3 bench/plot.py
 The plot script regenerates the SVGs and prints the replacement table rows.
 </details>
 
-## Consensus v4
+## Consensus v6
+
+CI checks all eight manifest experiments and 155 general-chunking histories
+covering 4,499 demands. The native engine runs the rename, scope and grid
+programs supplied by the pinned consensus checkout. The checker compares
+outputs and histories independently. Timing has no pass threshold.
 
 With Julia 1.10, Python 3 and a sibling checkout of
-[adapton-consensus](https://github.com/Adapton/adapton-consensus) at tag v4,
+[adapton-consensus](https://github.com/Adapton/adapton-consensus) at the revision in `consensus-ref`,
 run these commands from this directory. Only the test driver needs JSON.jl.
 
 ```sh
