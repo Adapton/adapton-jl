@@ -33,7 +33,7 @@ jobs:
           julia --project -e 'using Pkg; Pkg.test()'
           julia --project=test/json -e 'using Pkg; Pkg.instantiate()'
           python3 test/check.py ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(cat ../consensus/standard/VERSION)" = 6
+          test "$(cat ../consensus/standard/VERSION)" = 7
           julia --project -e 'using Adapton; @assert Base.pkgversion(Adapton) == v"0.1.0"'
   tag:
     needs: consensus
