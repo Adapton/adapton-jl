@@ -30,11 +30,13 @@ external dependencies.
 
 ## Install from source
 
+Version 0.2.0 supports [Adapton standard v9](https://github.com/Adapton/adapton-consensus/blob/v9/standard/release-v9.md), including Standing Demand.
+
 Install the source in your active Julia environment.
 
 ```julia
 import Pkg
-Pkg.add(url="https://github.com/Adapton/adapton-jl.git", rev="main")
+Pkg.add(url="https://github.com/Adapton/adapton-jl.git", rev="v0.2.0")
 using Adapton
 ```
 
