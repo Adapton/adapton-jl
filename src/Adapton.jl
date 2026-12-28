@@ -39,6 +39,7 @@ dirty(n) = any(e -> e.dirty, n.trace)
 """A synchronous graph. History capture is opt-in and retains all records."""
 Base.@kwdef mutable struct Engine
     history::Bool = false
+    counting::Bool = true
     owner::Symbol = gensym(:graph)
     nodes::Dict{String,Node} = Dict()
     readers::Dict{String,Vector{Edge}} = Dict()
@@ -143,7 +144,7 @@ function unlink!(g,n)
     empty!(n.trace)
 end
 function mark!(g,e,flag)
-    e.src == TOP || (g.totals[flag ? 7 : 8] += 1)
+    (g.history || g.counting) && e.src != TOP && (g.totals[flag ? 7 : 8] += 1)
     e.dirty = flag
     event(g,flag ? :edgeSignaled : :edgeAligned;edgeId=e.id)
     record(g,e)
@@ -196,7 +197,7 @@ function allocate!(g,x,key,body=nothing;poke=false)
     end
     if !poke
         tracking(g) && event(g,:addEdge;edgeId=link(g,g.nodes[x].id,:put,key).id)
-        g.totals[1] += 1
+        (g.history || g.counting) && (g.totals[1] += 1)
     end
     old !== nothing && changed && signal!(g,g.nodes[x])
     nothing
@@ -226,7 +227,7 @@ function project(p,g,c::Cell,label)
         e = link(g,(c.name,"Now",g.clock),:get,v,p,label)
         event(g,:addEdge;edgeId=e.id)
     end
-    g.totals[2] += 1
+    (g.history || g.counting) && (g.totals[2] += 1)
     v
 end
 function thunk!(f,g,x,key)
@@ -239,7 +240,7 @@ function force!(g,t::Thunk)
     n = g.nodes[name(g,t)]
     isnothing(n.body) && throw(ArgumentError("expected thunk at $(t.name)"))
     v = demand!(g,n,nothing)
-    g.totals[3] += 1
+    (g.history || g.counting) && (g.totals[3] += 1)
     g.history && isempty(g.stack) && (g.pending = t.name)
     v
 end
@@ -248,7 +249,7 @@ function repair!(g,n)
     while dirty(n)
         for e in n.trace
             e.dirty || continue
-            g.totals[10] += 1
+            (g.history || g.counting) && (g.totals[10] += 1)
             child = g.nodes[e.dst[1]]
             if e.kind == :force
                 seen = e.seen
@@ -274,16 +275,16 @@ function demand!(g,n,reuse)
     if isnothing(cached)
         isnothing(reuse) && event(g,:addEdge;edgeId=e.id)
         event(g,:forceBegin;edgeId=e.id,cacheMiss=true)
-        g.totals[4] += 1
+        (g.history || g.counting) && (g.totals[4] += 1)
     else
         event(g,:forceBegin;edgeId=e.id,cacheHit=cached[1])
         stale = dirty(n)
         stale && event(g,:repairBegin;nodeId=n.id)
         if !stale || repair!(g,n)
-            stale && (g.totals[9] += 1)
+            stale && (g.history || g.counting) && (g.totals[9] += 1)
             stale && event(g,:repairEnd;nodeId=n.id,outcome="aligned")
             event(g,:forceEnd;edgeId=e.id)
-            g.totals[6] += 1
+            (g.history || g.counting) && (g.totals[6] += 1)
             return cached[2]
         end
         unlink!(g,n)
@@ -294,7 +295,7 @@ function demand!(g,n,reuse)
         record(g,n)
         event(g,:addNode;nodeId=n.id)
         event(g,:repairEnd;nodeId=old,outcome="reevaluated")
-        g.totals[5] += 1
+        (g.history || g.counting) && (g.totals[5] += 1)
     end
     start,outer = g.clock,g.scope
     g.scope = n.space
