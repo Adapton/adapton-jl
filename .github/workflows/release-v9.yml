@@ -1,0 +1,90 @@
+name: Release
+on:
+  push:
+    branches: [release/publish-consensus-v9]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TARGET: cfe671fe1c29147848b1bb91552897d21adc79a3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cfe671fe1c29147848b1bb91552897d21adc79a3
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Test Standing Demand in an independent project
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          julia --startup-file=no - <<'JL'
+          import Pkg
+          Pkg.activate(; temp=true)
+          Pkg.add(url=pwd(), rev=ENV["TARGET"])
+          using Adapton
+          @assert Base.pkgversion(Adapton) == v"0.2.0"
+          g = Engine()
+          x = cell!(g, "input", 20)
+          root = thunk!(g, "double", x) do
+              2 * readcell(g, x)
+          end
+          grp = StandingGroup(g)
+          h = observe!(grp, root)
+          @assert value!(h) == 40
+          putcell!(g, x, 21)
+          stabilize!(grp)
+          @assert value!(h) == 42
+          release!(h)
+          @assert force!(g, root) == 42
+          JL
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Publish v0.2.0
+        env:
+          GH_REPO: Adapton/adapton-jl
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "cfe671fe1c29147848b1bb91552897d21adc79a3"
+          gh release create v0.2.0 --target cfe671fe1c29147848b1bb91552897d21adc79a3 --title 'v0.2.0 — Standing Demand (Adapton v9)' --notes 'Observe a root, stabilize live registrations in order after edits, and release observers independently. Ordinary demands remain available. Includes v8 repair counts and settled checkpoints. Use Julia 1.10 or later. See the README for the pinned Pkg installation command.'
+          test "$(gh api repos/$GH_REPO/commits/v0.2.0 --jq .sha)" = "cfe671fe1c29147848b1bb91552897d21adc79a3"
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      - name: Install the GitHub release into an empty Julia project
+        run: |
+          julia --startup-file=no - <<'JL'
+          import Pkg
+          Pkg.activate(; temp=true)
+          Pkg.add(url="https://github.com/Adapton/adapton-jl.git", rev="v0.2.0")
+          using Adapton
+          @assert Base.pkgversion(Adapton) == v"0.2.0"
+          g = Engine()
+          x = cell!(g, "input", 20)
+          root = thunk!(g, "double", x) do
+              2 * readcell(g, x)
+          end
+          grp = StandingGroup(g)
+          h = observe!(grp, root)
+          @assert value!(h) == 40
+          putcell!(g, x, 21)
+          stabilize!(grp)
+          @assert value!(h) == 42
+          release!(h)
+          @assert force!(g, root) == 42
+          JL
+          echo "Verified Julia release"
