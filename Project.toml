@@ -1,6 +1,6 @@
 name = "Adapton"
 uuid = "a820fbc3-3f85-4f09-866b-e5f73a460148"
-version = "0.1.0"
+version = "0.2.0"
 
 [compat]
 julia = "1.10"
