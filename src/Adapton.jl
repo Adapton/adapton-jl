@@ -39,6 +39,7 @@ dirty(n) = any(e -> e.dirty, n.trace)
 """A synchronous graph. History capture is opt-in and retains all records."""
 Base.@kwdef mutable struct Engine
     history::Bool = false
+    counting::Bool = true
     owner::Symbol = gensym(:graph)
     nodes::Dict{String,Node} = Dict()
     readers::Dict{String,Vector{Edge}} = Dict()
@@ -46,11 +47,40 @@ Base.@kwdef mutable struct Engine
     clock::Int = 0
     serial::Int = 1000
     scope::String = ""
-    totals::Vector{Int} = zeros(Int,6)
+    totals::Vector{Int} = zeros(Int,10)
+    pending::Union{Nothing,String} = nothing
+    prior::Dict{String,Any} = Dict()
+    captures::Vector{Any} = Any[]
     log::NamedTuple = (events=Any[], nodes=Any[], edges=Any[])
 end
-counts(g) = copy(g.totals)
-history(g) = deepcopy(g.log)
+counts(g) = g.totals[1:6]
+counts_v8(g) = copy(g.totals)
+reset_stats!(g) = fill!(g.totals, 0)
+history(g) = deepcopy(isempty(g.captures) ? g.log : merge(g.log,(checkpoints=g.captures,)))
+export checkpoint!
+function checkpoint!(g,root::Thunk)
+    g.history || return nothing
+    isempty(g.stack) && g.pending == name(g,root) || error("expected last outer force")
+    g.pending = nothing
+    previous, old = get(g.prior, root.name, (nothing, Dict()))
+    current, rows = Dict{String,Any}(), Any[]
+    for x in sort!(collect(keys(g.nodes)))
+        n = g.nodes[x]
+        cell = isnothing(n.body)
+        ready = cell || !isnothing(n.result)
+        v = cell ? n.key : ready ? n.result[2] : nothing
+        current[x] = (n.id, ready, v)
+        before, known, prior = get(old, x, (nothing,false,nothing))
+        relation = !ready ? "unevaluated" : isnothing(before) ? "new" :
+            !known ? "unknown" : same(prior,v) ? "same" : "changed"
+        push!(rows, (; before, after=n.id, kind=cell ? "cell" : "result", relation))
+    end
+    eventCount = length(g.log.events)
+    g.prior[root.name] = (eventCount, current)
+    cp = (; eventCount, previousEventCount=previous, root=g.nodes[root.name].id, comparisons=rows)
+    push!(g.captures, cp)
+    deepcopy(cp)
+end
 qualify(g,x) = isempty(g.scope) ? x : string(g.scope,"(",x,")")
 function within(f,g,x)
     old = g.scope
@@ -67,7 +97,7 @@ function timed(f,g,span)
     try
         f()
     finally
-        event(g,:timeEnd; span, counts=g.totals-before)
+        event(g,:timeEnd; span, counts=counts(g)-before)
     end
 end
 
@@ -114,6 +144,7 @@ function unlink!(g,n)
     empty!(n.trace)
 end
 function mark!(g,e,flag)
+    (g.history || g.counting) && e.src != TOP && (g.totals[flag ? 7 : 8] += 1)
     e.dirty = flag
     event(g,flag ? :edgeSignaled : :edgeAligned;edgeId=e.id)
     record(g,e)
@@ -166,7 +197,7 @@ function allocate!(g,x,key,body=nothing;poke=false)
     end
     if !poke
         tracking(g) && event(g,:addEdge;edgeId=link(g,g.nodes[x].id,:put,key).id)
-        g.totals[1] += 1
+        (g.history || g.counting) && (g.totals[1] += 1)
     end
     old !== nothing && changed && signal!(g,g.nodes[x])
     nothing
@@ -196,7 +227,7 @@ function project(p,g,c::Cell,label)
         e = link(g,(c.name,"Now",g.clock),:get,v,p,label)
         event(g,:addEdge;edgeId=e.id)
     end
-    g.totals[2] += 1
+    (g.history || g.counting) && (g.totals[2] += 1)
     v
 end
 function thunk!(f,g,x,key)
@@ -209,7 +240,8 @@ function force!(g,t::Thunk)
     n = g.nodes[name(g,t)]
     isnothing(n.body) && throw(ArgumentError("expected thunk at $(t.name)"))
     v = demand!(g,n,nothing)
-    g.totals[3] += 1
+    (g.history || g.counting) && (g.totals[3] += 1)
+    g.history && isempty(g.stack) && (g.pending = t.name)
     v
 end
 
@@ -217,6 +249,7 @@ function repair!(g,n)
     while dirty(n)
         for e in n.trace
             e.dirty || continue
+            (g.history || g.counting) && (g.totals[10] += 1)
             child = g.nodes[e.dst[1]]
             if e.kind == :force
                 seen = e.seen
@@ -242,15 +275,16 @@ function demand!(g,n,reuse)
     if isnothing(cached)
         isnothing(reuse) && event(g,:addEdge;edgeId=e.id)
         event(g,:forceBegin;edgeId=e.id,cacheMiss=true)
-        g.totals[4] += 1
+        (g.history || g.counting) && (g.totals[4] += 1)
     else
         event(g,:forceBegin;edgeId=e.id,cacheHit=cached[1])
         stale = dirty(n)
         stale && event(g,:repairBegin;nodeId=n.id)
         if !stale || repair!(g,n)
+            stale && (g.history || g.counting) && (g.totals[9] += 1)
             stale && event(g,:repairEnd;nodeId=n.id,outcome="aligned")
             event(g,:forceEnd;edgeId=e.id)
-            g.totals[6] += 1
+            (g.history || g.counting) && (g.totals[6] += 1)
             return cached[2]
         end
         unlink!(g,n)
@@ -261,7 +295,7 @@ function demand!(g,n,reuse)
         record(g,n)
         event(g,:addNode;nodeId=n.id)
         event(g,:repairEnd;nodeId=old,outcome="reevaluated")
-        g.totals[5] += 1
+        (g.history || g.counting) && (g.totals[5] += 1)
     end
     start,outer = g.clock,g.scope
     g.scope = n.space
@@ -284,5 +318,35 @@ function demand!(g,n,reuse)
     event(g,:updateEdge;edgeId=e.id)
     record(g,e)
     v
+end
+
+export StandingGroup, observe!, stabilize!, release!, value!, counts_v8, reset_stats!
+
+struct StandingGroup
+    engine::Engine
+    live::Vector{Pair{Symbol,Thunk}}
+end
+StandingGroup(g::Engine) = StandingGroup(g, Pair{Symbol,Thunk}[])
+struct Observer
+    group::StandingGroup
+    id::Symbol
+    root::Thunk
+end
+function observe!(group::StandingGroup, root::Thunk)
+    force!(group.engine, root)
+    id = gensym(:observer)
+    push!(group.live, id => root)
+    Observer(group, id, root)
+end
+function stabilize!(group::StandingGroup)
+    for (_, root) in group.live
+        force!(group.engine, root)
+    end
+    nothing
+end
+release!(h::Observer) = (filter!(p -> first(p) != h.id, h.group.live); nothing)
+function value!(h::Observer)
+    any(p -> first(p) == h.id, h.group.live) || error("released observer")
+    force!(h.group.engine, h.root)
 end
 end
