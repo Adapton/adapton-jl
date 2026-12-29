@@ -73,3 +73,18 @@ include("../bench/merge.jl")
     end
     @test_throws ArgumentError mergeprefix([1], [2], -1)
 end
+
+@testset "a quiet sibling retains only its current reader" begin
+    g = Engine()
+    x, y = cell!(g,"x",0), cell!(g,"y",0)
+    total = thunk!(() -> readcell(g,x) + readcell(g,y),g,"sum",(x,y))
+    root = thunk!(() -> force!(g,total),g,"root",total)
+    @test force!(g,root) == 0
+    for i in 1:100
+        putcell!(g,x,i%2)
+        @test force!(g,root) == i%2
+        @test sum(length,values(g.readers)) == 3
+    end
+    putcell!(g,y,7)
+    @test force!(g,root) == 7
+end
